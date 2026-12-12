@@ -16,7 +16,7 @@ export function RecordPaymentModal({ open, onClose, invoice }) {
             onClose();
             ['invoices', 'payments', 'clients'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
             toast.success(`${formatMoney(payment.amount, payment.currency)} recorded · receipt ${payment.receiptNumber}`, {
-              description: inv?.status === 'paid' ? 'Invoice is now fully paid.' : undefined,
+              description: !inv ? 'Not linked yet: attach it from an invoice when you bill it.' : inv.status === 'paid' ? 'Invoice is now fully paid.' : undefined,
               action: { label: 'Open receipt', onClick: () => window.open(`/api/payments/${payment._id}/receipt`, '_blank', 'noopener') },
             });
           }}

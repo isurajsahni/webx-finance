@@ -30,11 +30,12 @@ export function PaymentsTable({ query, onPage, showClient = true, showInvoice = 
                 {data.items.map((p) => (
                   <tr key={p._id} className={`cursor-pointer hover:bg-panel/50 ${p.status === 'void' ? 'opacity-55' : ''}`} onClick={() => navigate(`/payments/${p._id}`)}>
                     <Td className="font-mono text-[13px] font-semibold whitespace-nowrap text-ink">
-                      {p.receiptNumber} {p.status === 'void' ? <Badge tone="red">Void</Badge> : p.purpose && <Badge tone={p.purpose === 'final' ? 'green' : p.purpose === 'advance' ? 'brand' : 'neutral'}>{PURPOSE[p.purpose]}</Badge>}
+                      {p.receiptNumber}{' '}
+                      {p.status === 'void' ? <Badge tone="red">Void</Badge> : !p.invoice ? <Badge tone="amber">Not linked</Badge> : p.purpose && <Badge tone={p.purpose === 'final' ? 'green' : p.purpose === 'advance' ? 'brand' : 'neutral'}>{PURPOSE[p.purpose]}</Badge>}
                     </Td>
                     <Td className="whitespace-nowrap text-muted">{formatShortDate(p.date)}</Td>
-                    {showClient && <Td className="font-semibold">{p.snapshot?.client?.name}</Td>}
-                    {showInvoice && <Td className="font-mono text-xs whitespace-nowrap">{p.invoiceNumber}</Td>}
+                    {showClient && <Td className="font-semibold">{p.snapshot?.client?.name || p.payerName || <span className="font-normal text-muted">Unknown payer</span>}</Td>}
+                    {showInvoice && <Td className="font-mono text-xs whitespace-nowrap">{p.invoiceNumber || <span className="font-sans text-muted">—</span>}</Td>}
                     <Td className="whitespace-nowrap text-muted">
                       {PAYMENT_MODE_LABELS[p.mode]}
                       {p.reference && <span className="block max-w-36 truncate text-xs">{p.reference}</span>}

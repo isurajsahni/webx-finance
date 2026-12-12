@@ -87,7 +87,7 @@ export async function incomeByClient(from, to) {
   const rows = await Payment.aggregate([
     { $match: withDate({ status: 'active' }, 'date', from, to) },
     { $group: { _id: '$client', name: { $last: '$snapshot.client.name' }, received: { $sum: '$amountInr' }, tds: { $sum: '$tdsInr' }, payments: { $sum: 1 } } },
-    { $set: { total: { $add: ['$received', '$tds'] } } },
+    { $set: { total: { $add: ['$received', '$tds'] }, name: { $cond: [{ $eq: ['$_id', null] }, 'Not linked to a client yet', '$name'] } } },
     { $sort: { total: -1 } },
   ]);
   const total = rows.reduce((s, r) => s + r.total, 0);

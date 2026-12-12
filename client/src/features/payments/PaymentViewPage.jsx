@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ArrowLeft, Ban, Download, ExternalLink, FileText, Paperclip, Upload } from 'lucide-react';
+import { ArrowLeft, Ban, Download, ExternalLink, FileText, Paperclip, Unlink, Upload } from 'lucide-react';
 import { PAYMENT_MODE_LABELS } from '@webx/shared/constants.js';
 import { formatMoney } from '@webx/shared/money.js';
 import { formatLongDate } from '@webx/shared/fy.js';
@@ -15,6 +15,9 @@ import { DocumentPreview } from '@/components/DocumentPreview';
 import { previewAssets } from '@/lib/documentAssets';
 import { Badge, Button, Card, CardHeader, Field, Modal, ModalFooter, QueryState, Textarea } from '@/components/ui';
 import { DeleteRecord } from '@/components/DeleteRecord';
+import { AttachForm } from './AttachPayment';
+
+const PURPOSE_LABEL = { advance: 'Advance', part: 'Part payment', final: 'Final payment' };
 
 const voidSchema = z.object({ reason: z.string().trim().min(3, 'Give a reason (min 3 characters)').max(500) });
 
@@ -55,6 +58,9 @@ function View({ payment, settings }) {
   const c = payment.currency;
   const opts = { invalidate: [['payments'], ['invoices'], ['clients']] };
   const voidDone = useApiMutation(async () => {}, { ...opts, success: 'Payment voided' });
+  const unlink = useApiMutation(() => api.post(`/payments/${payment._id}/detach`), { ...opts, success: 'Unlinked. The invoice balance is back to what it was.' });
+  const linked = !!payment.invoice;
+  const active = payment.status !== 'void';
   const proof = useApiMutation(
     (file) => {
       const fd = new FormData();
@@ -75,9 +81,15 @@ function View({ payment, settings }) {
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-black tracking-tight text-ink">
             <span className="font-mono">{payment.receiptNumber}</span>
             {payment.status === 'void' ? <Badge tone="red">Void</Badge> : <Badge tone="green">Received</Badge>}
+            {active && (linked ? payment.purpose && <Badge tone={payment.purpose === 'final' ? 'green' : 'brand'}>{PURPOSE_LABEL[payment.purpose]}</Badge> : <Badge tone="amber">Not linked</Badge>)}
           </h1>
           <p className="mt-1 text-sm text-muted">
-            <Link to={`/clients/${payment.client}`} className="font-semibold text-body hover:text-brand-600">{payment.snapshot.client.name}</Link> · {formatLongDate(payment.date)}
+            {payment.client ? (
+              <Link to={`/clients/${payment.client}`} className="font-semibold text-body hover:text-brand-600">{payment.snapshot.client.name}</Link>
+            ) : (
+              <span className="font-semibold text-body">{payment.payerName || payment.snapshot?.client?.name || 'Unknown payer'}</span>
+            )}{' '}
+            · {formatLongDate(payment.date)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -98,9 +110,21 @@ function View({ payment, settings }) {
               <div className="flex justify-between"><dt className="text-muted">Mode</dt><dd>{PAYMENT_MODE_LABELS[payment.mode]}</dd></div>
               {payment.reference && <div className="flex justify-between gap-3"><dt className="text-muted">Reference</dt><dd className="truncate font-mono text-xs">{payment.reference}</dd></div>}
               <div className="flex justify-between"><dt className="text-muted">Into</dt><dd>{payment.bankAccount?.label || '—'}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Invoice</dt><dd><Link to={`/invoices/${payment.invoice}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{payment.invoiceNumber}</Link></dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Invoice</dt><dd>{linked ? <Link to={`/invoices/${payment.invoice}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{payment.invoiceNumber}</Link> : <span className="text-muted">Not linked yet</span>}</dd></div>
             </dl>
+            {linked && active && isOwner && (
+              <div className="border-t border-line/60 px-5 py-3">
+                <Button size="sm" variant="ghost" loading={unlink.isPending} onClick={() => unlink.mutate()}><Unlink className="size-3.5" /> Unlink from invoice</Button>
+              </div>
+            )}
           </Card>
+
+          {!linked && active && (
+            <Card>
+              <CardHeader title="Link to an invoice" description="Attach this payment to a client's invoice. The invoice's balance drops by this amount and the receipt shows the invoice." />
+              <div className="px-5 py-4"><AttachForm payment={payment} /></div>
+            </Card>
+          )}
 
           <Card>
             <CardHeader title="Proof" />

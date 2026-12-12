@@ -14,11 +14,12 @@ export function PaymentsPage() {
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState('');
   const [status, setStatus] = useState('active');
+  const [linked, setLinked] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [recording, setRecording] = useState(false);
   const q = useDebounced(search);
-  const payments = usePayments({ page, limit: 25, search: q || undefined, mode: mode || undefined, status: status || undefined, from: from || undefined, to: to || undefined });
+  const payments = usePayments({ page, limit: 25, search: q || undefined, mode: mode || undefined, status: status || undefined, linked: linked || undefined, from: from || undefined, to: to || undefined });
   const reset = (fn) => (e) => { fn(e.target.value); setPage(1); };
   const s = payments.data?.summary;
 
@@ -26,7 +27,7 @@ export function PaymentsPage() {
     <>
       <PageHeader
         title="Payments"
-        description="Money received from clients. Each payment has a numbered receipt."
+        description="Money received. Each payment has a numbered receipt. Record one without an invoice and link it later."
         actions={
           <>
             <Button variant="secondary" as={Link} to="/invoices/new?paid=1"><FileCheck2 className="size-4" /> Bill an already-paid payment</Button>
@@ -51,6 +52,11 @@ export function PaymentsPage() {
             <option value="">All modes</option>
             {PAYMENT_MODES.map((m) => <option key={m} value={m}>{PAYMENT_MODE_LABELS[m]}</option>)}
           </Select>
+          <Select value={linked} onChange={reset(setLinked)} className="w-40" aria-label="Linked to an invoice">
+            <option value="">All payments</option>
+            <option value="0">Not linked yet</option>
+            <option value="1">Linked to invoice</option>
+          </Select>
           <Select value={status} onChange={reset(setStatus)} className="w-32" aria-label="Status">
             <option value="active">Active</option>
             <option value="void">Void</option>
@@ -65,7 +71,7 @@ export function PaymentsPage() {
           empty={
             <EmptyState
               icon={Wallet}
-              title={q || mode || from || to ? 'No matching payments' : 'No payments yet'}
+              title={q || mode || from || to || linked ? 'No matching payments' : 'No payments yet'}
               description="Record a payment from an invoice, or here."
               action={<Button onClick={() => setRecording(true)}><Plus className="size-4" /> Record payment</Button>}
             />

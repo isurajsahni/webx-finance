@@ -9,11 +9,22 @@ import { todayISO } from '@webx/shared/fy.js';
 import { api, applyServerErrors, errorMessage } from '@/api/client';
 import { useBankAccounts, useInvoices } from '@/api/hooks';
 import { Button, Field, Input, ModalFooter, MoneyInput, Select, Switch, Textarea } from '@/components/ui';
+import { cn } from '@/lib/cn';
 
 const MAX_MB = 10;
+/** Invoice choice meaning "record the money now, attach it to an invoice later". */
+export const NO_INVOICE = 'none';
+
+export const PURPOSES = [
+  { value: 'advance', label: 'Advance', hint: 'Money up front, before the work is done.' },
+  { value: 'part', label: 'Part payment', hint: 'Some of what is due. The rest stays as balance.' },
+  { value: 'final', label: 'Final payment', hint: 'Clears the whole balance. The invoice is then paid.' },
+];
+
 const schema = z
   .object({
-    invoice: z.string().min(1, 'Choose an invoice'),
+    invoice: z.string().min(1, 'Choose an invoice, or "No invoice yet"'),
+    payerName: z.string().trim().max(120),
     date: z.string().min(1, 'Pick a date'),
     amount: z.string(),
     tdsOn: z.boolean(),
@@ -39,16 +50,49 @@ export function suggestedAmount(inv) {
   return inv.balanceDue;
 }
 
+/** The type a payment gets when the person hasn't picked one (same rule as the server). */
+export function autoPurpose(inv, paying) {
+  if (!inv) return null;
+  if (paying >= inv.balanceDue) return 'final';
+  return inv.split?.type === 'advance' && inv.amountPaid + inv.tdsAmount === 0 ? 'advance' : 'part';
+}
+
+/** Big, plain "what is this payment" picker: Advance / Part payment / Final payment. */
+export function PurposePicker({ value, onChange }) {
+  return (
+    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment type">
+      {PURPOSES.map((p) => (
+        <button
+          key={p.value}
+          type="button"
+          role="radio"
+          aria-checked={value === p.value}
+          onClick={() => onChange(p.value)}
+          className={cn(
+            'rounded-xl border px-3 py-2.5 text-left transition-colors',
+            value === p.value ? 'border-brand-500 bg-lavender ring-2 ring-brand-500/20' : 'border-line/80 hover:border-brand-300 hover:bg-panel/60',
+          )}
+        >
+          <span className={cn('block text-sm font-bold', value === p.value ? 'text-brand-700' : 'text-ink')}>{p.label}</span>
+          <span className="mt-0.5 block text-[11px] leading-snug text-muted">{p.hint}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function RecordPaymentForm({ invoice: fixedInvoice, onDone, onCancel }) {
   const accounts = useBankAccounts();
   const open = useInvoices({ status: 'open', limit: 100, sort: '-issueDate' }, { enabled: !fixedInvoice });
   const fileRef = useRef(null);
   const [file, setFile] = useState(null);
+  const [chosen, setChosen] = useState(null); // payment type picked by the person; null = automatic
 
   const { register, handleSubmit, control, setValue, formState, setError } = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
       invoice: fixedInvoice?._id || '',
+      payerName: '',
       date: todayISO(),
       amount: fixedInvoice ? fromMinor(suggestedAmount(fixedInvoice)) : '',
       tdsOn: false,
@@ -63,12 +107,26 @@ export function RecordPaymentForm({ invoice: fixedInvoice, onDone, onCancel }) {
   const v = useWatch({ control });
   const e = formState.errors;
 
-  const invoice = fixedInvoice || open.data?.items.find((i) => i._id === v.invoice);
+  const unlinked = !fixedInvoice && v.invoice === NO_INVOICE;
+  const invoice = fixedInvoice || (unlinked ? null : open.data?.items.find((i) => i._id === v.invoice));
   const c = invoice?.currency || 'INR';
   const sym = currencySymbol(c).trim();
   const amount = toMinor(v.amount) || 0;
   const tds = v.tdsOn ? toMinor(v.tds) || 0 : 0;
   const after = invoice ? invoice.balanceDue - amount - tds : 0;
+  // Settling the balance is always final; otherwise the person's choice, else the automatic one.
+  const purpose = !invoice ? null : after <= 0 ? 'final' : chosen && chosen !== 'final' ? chosen : autoPurpose(invoice, amount + tds) === 'final' ? 'part' : autoPurpose(invoice, amount + tds);
+
+  const pickPurpose = (p) => {
+    setChosen(p);
+    if (!invoice) return;
+    if (p === 'final') setValue('amount', fromMinor(invoice.balanceDue - tds));
+    else if (after <= 0) {
+      // Was clearing the balance: suggest the advance, or leave the amount to be typed.
+      const adv = invoice.split?.type === 'advance' && invoice.amountPaid + invoice.tdsAmount === 0 ? invoice.split.advanceAmount : 0;
+      setValue('amount', p === 'advance' && adv && adv < invoice.balanceDue ? fromMinor(adv) : '');
+    }
+  };
 
   // Pick a sensible "received into" account for the mode and invoice.
   const bankList = accounts.data || [];
@@ -84,17 +142,20 @@ export function RecordPaymentForm({ invoice: fixedInvoice, onDone, onCancel }) {
   // When an invoice is picked from the list, prefill amount and rate.
   useEffect(() => {
     if (fixedInvoice || !invoice) return;
+    setChosen(null);
     setValue('amount', fromMinor(suggestedAmount(invoice)));
     setValue('exchangeRate', String(invoice.exchangeRate ?? 1));
   }, [invoice?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onSubmit = async (vals) => {
-    if (after < 0) {
+    if (invoice && after < 0) {
       setError('amount', { message: `More than the balance due (${formatMoney(invoice.balanceDue, c)})` });
       return;
     }
     const body = {
-      invoice: vals.invoice,
+      invoice: unlinked ? null : vals.invoice,
+      payerName: unlinked ? vals.payerName : '',
+      ...(purpose && { purpose }),
       date: vals.date,
       amount: toMinor(vals.amount) || 0,
       tds: vals.tdsOn ? toMinor(vals.tds) || 0 : 0,
@@ -127,7 +188,8 @@ export function RecordPaymentForm({ invoice: fixedInvoice, onDone, onCancel }) {
       {!fixedInvoice && (
         <Field label="Invoice" required error={e.invoice?.message}>
           <Select {...register('invoice')}>
-            <option value="">{open.isPending ? 'Loading…' : open.data?.items.length ? 'Choose an unpaid invoice' : 'No unpaid invoices'}</option>
+            <option value="">{open.isPending ? 'Loading…' : 'Choose an invoice'}</option>
+            <option value={NO_INVOICE}>No invoice yet: record now, link it later</option>
             {open.data?.items.map((i) => (
               <option key={i._id} value={i._id}>
                 {i.number || 'Draft'} · {i.snapshot.client.name} · due {formatMoney(i.balanceDue, i.currency)}
@@ -137,12 +199,29 @@ export function RecordPaymentForm({ invoice: fixedInvoice, onDone, onCancel }) {
         </Field>
       )}
 
+      {unlinked && (
+        <>
+          <p className="rounded-xl bg-lavender px-4 py-3 text-sm text-brand-700">
+            The payment gets a receipt now and waits under <b>Payments → Not linked</b>. Open any invoice later and attach it there: the invoice's balance drops by this amount.
+          </p>
+          <Field label="Received from" error={e.payerName?.message} hint="Optional. Who paid, so you can find it later.">
+            <Input {...register('payerName')} placeholder="e.g. XYZ Pvt Ltd" />
+          </Field>
+        </>
+      )}
+
       {invoice && (
         <div className="grid grid-cols-3 gap-3 rounded-xl bg-panel px-4 py-3 text-sm">
           <div><p className="text-xs text-muted">Invoice total</p><p className="font-bold tabular-nums">{formatMoney(invoice.total, c)}</p></div>
-          <div><p className="text-xs text-muted">Balance due</p><p className="font-bold tabular-nums">{formatMoney(invoice.balanceDue, c)}</p></div>
-          <div><p className="text-xs text-muted">After this</p><p className={`font-bold tabular-nums ${after < 0 ? 'text-red-600' : after === 0 ? 'text-emerald-600' : 'text-brand-600'}`}>{formatMoney(Math.max(after, 0), c)}{after === 0 && ' ✓'}</p></div>
+          <div><p className="text-xs text-muted">Already received</p><p className="font-bold tabular-nums text-emerald-600">{formatMoney(invoice.amountPaid + invoice.tdsAmount, c)}</p></div>
+          <div><p className="text-xs text-muted">Balance after this</p><p className={`font-bold tabular-nums ${after < 0 ? 'text-red-600' : after === 0 ? 'text-emerald-600' : 'text-brand-600'}`}>{formatMoney(Math.max(after, 0), c)}{after === 0 && ' ✓'}</p></div>
         </div>
+      )}
+
+      {invoice && (
+        <Field label="What is this payment?">
+          <PurposePicker value={purpose} onChange={pickPurpose} />
+        </Field>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -153,14 +232,6 @@ export function RecordPaymentForm({ invoice: fixedInvoice, onDone, onCancel }) {
           <Input type="date" {...register('date')} />
         </Field>
       </div>
-      {invoice && (
-        <div className="-mt-2 flex flex-wrap gap-2">
-          {invoice.split?.type === 'advance' && invoice.amountPaid + invoice.tdsAmount === 0 && (
-            <Button size="sm" variant="ghost" onClick={() => setValue('amount', fromMinor(invoice.split.advanceAmount))}>Advance {formatMoney(invoice.split.advanceAmount, c)}</Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={() => setValue('amount', fromMinor(invoice.balanceDue - tds))}>Full balance {formatMoney(invoice.balanceDue - tds, c)}</Button>
-        </div>
-      )}
 
       <div className="rounded-xl border border-line/80 p-3">
         <Switch checked={v.tdsOn} onChange={(on) => setValue('tdsOn', on)} label="Client deducted TDS" description="TDS counts towards settling the invoice." />
@@ -225,7 +296,9 @@ export function RecordPaymentForm({ invoice: fixedInvoice, onDone, onCancel }) {
 
       <ModalFooter>
         <Button variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" loading={formState.isSubmitting}>Record payment</Button>
+        <Button type="submit" loading={formState.isSubmitting}>
+          {unlinked ? 'Record payment' : purpose ? `Record ${PURPOSES.find((p) => p.value === purpose).label.toLowerCase()}` : 'Record payment'}
+        </Button>
       </ModalFooter>
     </form>
   );

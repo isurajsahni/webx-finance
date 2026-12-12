@@ -29,7 +29,7 @@ const ROW = (o) => ({
 function pipelines() {
   const payments = [
     { $match: { status: 'active' } },
-    { $project: ROW({ type: 'invoice_payment', direction: 'in', amount: '$amountInr', account: '$bankAccount', client: '$client', docNumber: '$receiptNumber', reference: '$reference', party: '$snapshot.client.name', description: { $concat: ['Payment against invoice ', { $ifNull: ['$invoiceNumber', ''] }] }, sourceModel: 'Payment' }) },
+    { $project: ROW({ type: 'invoice_payment', direction: 'in', amount: '$amountInr', account: '$bankAccount', client: '$client', docNumber: '$receiptNumber', reference: '$reference', party: '$snapshot.client.name', description: { $cond: [{ $ifNull: ['$invoiceNumber', false] }, { $concat: ['Payment against invoice ', '$invoiceNumber'] }, 'Payment not linked to an invoice yet'] }, sourceModel: 'Payment' }) },
   ];
   const payouts = [
     { $match: { status: 'active' } },

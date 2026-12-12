@@ -11,6 +11,7 @@ import { api, errorMessage } from '@/api/client';
 import { useApiMutation, useInvoice, usePayments, useSettings } from '@/api/hooks';
 import { RecordPaymentModal } from '@/features/payments/RecordPaymentModal';
 import { PaymentsTable } from '@/features/payments/PaymentsTable';
+import { UnlinkedPaymentsCard } from '@/features/payments/AttachPayment';
 import { useAuth } from '@/features/auth/AuthContext';
 import { DocumentPreview } from '@/components/DocumentPreview';
 import { previewAssets } from '@/lib/documentAssets';
@@ -133,6 +134,8 @@ function View({ invoice, settings }) {
               {c !== 'INR' && <Row label={`In INR @ ${invoice.exchangeRate}`}>{formatMoney(invoice.totalInr)}</Row>}
             </dl>
           </Card>
+
+          <UnlinkedPaymentsCard invoice={invoice} />
 
           <HandoverPanel invoice={invoice} />
 

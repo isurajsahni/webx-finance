@@ -13,7 +13,7 @@ export async function runMigrations() {
   await Invoice.createIndexes();
 
   // v2: payments carry a purpose (advance / part / final) for their receipt.
-  const unlabeled = await Payment.find({ purpose: { $exists: false } }).select('invoice previouslyReceived balanceAfter');
+  const unlabeled = await Payment.find({ purpose: { $exists: false }, invoice: { $ne: null } }).select('invoice previouslyReceived balanceAfter');
   for (const p of unlabeled) {
     const inv = await Invoice.findById(p.invoice).select('split').lean();
     await Payment.updateOne({ _id: p._id }, { $set: { purpose: paymentPurpose(inv || {}, p.previouslyReceived, p.balanceAfter) } });

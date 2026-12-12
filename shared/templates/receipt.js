@@ -31,21 +31,30 @@ export function renderReceipt(p, { settings, assets } = {}) {
   const defaults = settings?.invoiceDefaults || {};
   const symbol = currencySymbol(c).trim();
 
+  // A payment not yet attached to an invoice is just "payment received".
+  const linked = !!inv.number;
   const rows = [
-    { title: `${PURPOSE[p.purpose] || 'Payment'} against Invoice No ${inv.number || '—'}`, desc: [inv.title, p.purpose === 'final' ? 'Invoice settled in full' : ''].filter(Boolean).join(' · '), amount: p.amount },
+    linked
+      ? { title: `${PURPOSE[p.purpose] || 'Payment'} against Invoice No ${inv.number}`, desc: [inv.title, p.purpose === 'final' ? 'Invoice settled in full' : ''].filter(Boolean).join(' · '), amount: p.amount }
+      : { title: 'Payment received', desc: '', amount: p.amount },
     ...(p.tds > 0 ? [{ title: 'TDS deducted by client', desc: 'Credited against the invoice; certificate (Form 16A) to follow.', amount: p.tds }] : []),
   ];
   const tableHtml = `<table class="items"><thead><tr><th>Description</th><th class="col-amount num">Amount (${esc(symbol)})</th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td><div class="item-title">${esc(r.title)}</div>${r.desc ? `<div class="item-desc">${esc(r.desc)}</div>` : ''}</td><td class="num">${esc(formatAmount(r.amount, c))}</td></tr>`).join('')}
   </tbody></table>`;
 
-  const totals = [
-    { label: 'Invoice Total', value: money(inv.total || 0, c), variant: 'panel' },
-    ...(p.previouslyReceived > 0 ? [{ label: 'Previously Received', value: money(p.previouslyReceived, c) }] : []),
-    { label: 'Amount Received', value: money(p.amount || 0, c), variant: 'highlight' },
-    ...(p.tds > 0 ? [{ label: 'TDS Deducted', value: money(p.tds, c) }] : []),
-    { label: 'Balance Remaining', value: money(Math.max(0, p.balanceAfter ?? 0), c) },
-  ];
+  const totals = linked
+    ? [
+        { label: 'Invoice Total', value: money(inv.total || 0, c), variant: 'panel' },
+        ...(p.previouslyReceived > 0 ? [{ label: 'Previously Received', value: money(p.previouslyReceived, c) }] : []),
+        { label: 'Amount Received', value: money(p.amount || 0, c), variant: 'highlight' },
+        ...(p.tds > 0 ? [{ label: 'TDS Deducted', value: money(p.tds, c) }] : []),
+        { label: 'Balance Remaining', value: money(Math.max(0, p.balanceAfter ?? 0), c) },
+      ]
+    : [
+        { label: 'Amount Received', value: money(p.amount || 0, c), variant: 'highlight' },
+        ...(p.tds > 0 ? [{ label: 'TDS Deducted', value: money(p.tds, c) }] : []),
+      ];
 
   return renderDocument(
     {
@@ -54,7 +63,7 @@ export function renderReceipt(p, { settings, assets } = {}) {
       meta: [
         ['Receipt No:', p.receiptNumber || '—'],
         ['Date:', formatLongDate(p.date)],
-        ['Against Invoice No:', inv.number],
+        ...(linked ? [['Against Invoice No:', inv.number]] : []),
       ],
       parties: [
         { label: 'Received From', lines: clientLines(client), logoSrc: fileSrc(assets, client.logo) },

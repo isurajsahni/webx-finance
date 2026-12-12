@@ -80,7 +80,7 @@ function totalsRows(inv) {
 
   if (paidSoFar) {
     for (const p of payments) {
-      const what = { advance: 'Advance received', final: 'Final payment received' }[p.purpose] || 'Payment received';
+      const what = { advance: 'Advance received', part: 'Part payment received', final: 'Final payment received' }[p.purpose] || 'Payment received';
       rows.push({ label: `${what} · ${formatShortDate(p.date)}`, sub: p.receiptNumber ? `Receipt ${p.receiptNumber}` : '', value: `− ${money(p.amount, c)}`, variant: 'muted' });
       if (p.tds > 0) rows.push({ label: 'TDS deducted by client', sub: p.receiptNumber ? `Receipt ${p.receiptNumber}` : '', value: `− ${money(p.tds, c)}`, variant: 'muted' });
     }

@@ -11,9 +11,11 @@ const paymentSchema = new Schema(
     seq: Number,
     fy: String,
 
-    invoice: { type: Schema.Types.ObjectId, ref: 'Invoice', required: true, index: true },
+    // Both empty for an "unlinked" payment: money received before it is attached to an invoice.
+    invoice: { type: Schema.Types.ObjectId, ref: 'Invoice', index: true },
     invoiceNumber: String,
-    client: { type: Schema.Types.ObjectId, ref: 'Client', required: true, index: true },
+    client: { type: Schema.Types.ObjectId, ref: 'Client', index: true },
+    payerName: { type: String, trim: true, maxlength: 120 }, // who paid, as typed for an unlinked payment
 
     date: { type: Date, required: true },
     amount: Money({ required: true }), // money actually received, in invoice currency
