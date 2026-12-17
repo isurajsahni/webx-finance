@@ -6,6 +6,7 @@ import { renderDocument } from './layout.js';
 import { clientLines, fileSrc } from './partyLines.js';
 import { upiLink, qrSvg } from '../upi.js';
 import { handoverHtml } from './handoverSection.js';
+import { periodText } from '../plans.js';
 
 const money = (minor, currency) => `${currencySymbol(currency).trim()} ${formatAmount(minor, currency)}`;
 const pct = (n) => `${Number.isInteger(n) ? n : Number(n).toFixed(1)}%`;
@@ -29,7 +30,7 @@ function itemsTable(inv) {
     ? items
         .map(
           (it) => `<tr>
-      <td><div class="item-title">${esc(it.title) || '&nbsp;'}</div>${it.description ? `<div class="item-desc">${escLines(it.description)}</div>` : ''}</td>
+      <td><div class="item-title">${esc(it.title) || '&nbsp;'}</div>${it.period ? `<div class="item-desc"><b>${esc(periodText(it.period))}</b></div>` : ''}${it.description ? `<div class="item-desc">${escLines(it.description)}</div>` : ''}</td>
       ${showSac ? `<td>${esc(it.sac)}</td>` : ''}
       ${showQty ? `<td class="num">${esc(qtyFmt(Number(it.qty)))}</td><td class="num">${esc(formatAmount(it.rate, inv.currency))}</td>` : ''}
       <td class="num">${esc(formatAmount(it.amount, inv.currency))}</td>
@@ -73,7 +74,8 @@ function totalsRows(inv) {
       ? `Advance on Acceptance${inv.split.advanceBy === 'amount' || p === null ? '' : ` (${pct(p)})`}`
       : inv.split.advanceBy === 'amount' || p === null ? 'Advance — Due Now' : `Advance — Due Now (${pct(p)})`;
     rows.push({ label: paidSoFar ? label.replace(' — Due Now', '') : label, value: money(inv.split.advanceAmount, c), variant: paidSoFar ? '' : 'highlight' });
-    if (!paidSoFar) rows.push({ label: 'Balance — On Completion', value: money(inv.split.balanceAmount, c) });
+    const balanceWhen = inv.split.balanceDueDate ? `Due ${formatShortDate(inv.split.balanceDueDate)}` : 'On Completion';
+    if (!paidSoFar) rows.push({ label: `Balance — ${balanceWhen}`, value: money(inv.split.balanceAmount, c) });
   } else {
     rows.push({ label: inv.docType === 'quote' ? 'Total' : paidSoFar ? 'Invoice Total' : 'Total Due', value: money(inv.total, c), variant: paidSoFar ? 'panel' : 'highlight' });
   }
@@ -151,6 +153,10 @@ export function renderInvoice(inv, { settings, assets } = {}) {
         !isQuote && inv.quoteNumber ? ['Quote ref:', inv.quoteNumber] : ['', ''],
         inv.parentNumber ? ['Against:', `Invoice ${inv.parentNumber}`] : ['', ''],
         inv.currency && inv.currency !== 'INR' ? ['Currency:', inv.currency] : ['', ''],
+        inv.contract?.number ? ['Contract No:', inv.contract.number] : ['', ''],
+        inv.contract?.startDate || inv.contract?.endDate
+          ? ['Contract period:', [formatShortDate(inv.contract.startDate), formatShortDate(inv.contract.endDate)].filter(Boolean).join(' – ')]
+          : ['', ''],
       ],
       parties: [
         { label: isQuote ? 'Prepared For' : 'Billed To', lines: toLines, logoSrc: fileSrc(assets, client.logo) },

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CURRENCIES, PAYMENT_MODES } from '@webx/shared/constants.js';
+import { PLAN_VALUES } from '@webx/shared/plans.js';
 import { objectId, optStr, minor, businessDate } from './common.js';
 import { clientBody } from './clients.js';
 
@@ -9,6 +10,7 @@ const item = z.object({
   sac: optStr(12),
   qty: z.number().positive('Quantity must be more than 0').max(1_000_000).refine((q) => Math.round(q * 100) === q * 100, 'Up to 2 decimals'),
   rate: minor.min(0, 'Rate cannot be negative'),
+  period: z.object({ plan: z.enum(PLAN_VALUES), start: businessDate }).optional().nullable(),
 });
 
 export const handoverBody = z.object({
@@ -53,7 +55,12 @@ export const billingBody = z
       type: z.enum(['full', 'advance']),
       advanceBy: z.enum(['percent', 'amount']).default('percent'),
       advanceValue: z.number().min(0).default(0),
+      balanceDueDate: businessDate.optional().nullable(),
     }),
+    contract: z
+      .object({ number: optStr(60), startDate: businessDate.optional().nullable(), endDate: businessDate.optional().nullable() })
+      .refine((c) => !c.startDate || !c.endDate || c.endDate >= c.startDate, { path: ['endDate'], message: 'Ends before it starts' })
+      .optional(),
     bankAccount: objectId.optional().nullable(),
     note: optStr(2000),
     noteIsCustom: z.boolean().default(false),

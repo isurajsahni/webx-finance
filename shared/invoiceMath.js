@@ -2,6 +2,7 @@
 // numbers that get saved). All amounts are integers in minor units (paise).
 import { formatMoney } from './money.js';
 import { formatLongDate } from './fy.js';
+import { linePeriod } from './plans.js';
 
 export const lineAmount = (qty, rate) => Math.round(Number(qty || 0) * (rate || 0));
 
@@ -16,7 +17,11 @@ const round1 = (n) => Math.round(n * 10) / 10;
  *        advanceValue is a percent, or an amount in minor units
  */
 export function computeInvoice({ items = [], discount, gst, split } = {}) {
-  const lines = items.map((it) => ({ ...it, qty: Number(it.qty ?? 1), rate: it.rate || 0, amount: lineAmount(it.qty ?? 1, it.rate) }));
+  const lines = items.map((it) => {
+    const { period, ...rest } = it;
+    const lp = linePeriod(period);
+    return { ...rest, ...(lp && { period: lp }), qty: Number(it.qty ?? 1), rate: it.rate || 0, amount: lineAmount(it.qty ?? 1, it.rate) };
+  });
   const subtotal = lines.reduce((s, l) => s + l.amount, 0);
 
   let discountAmount = 0;
@@ -68,6 +73,7 @@ export function computeInvoice({ items = [], discount, gst, split } = {}) {
       advanceAmount,
       advancePercent,
       balanceAmount,
+      balanceDueDate: split?.type === 'advance' && split.balanceDueDate ? new Date(split.balanceDueDate) : null,
     },
   };
 }
@@ -86,7 +92,8 @@ export function splitNote({ split, total, currency = 'INR', dueDate, paid }) {
   }
   if (split?.type === 'advance' && split.advanceAmount > 0) {
     const lead = split.advanceBy === 'amount' ? `An advance of ${fmt(split.advanceAmount)}` : `${pct(split.advancePercent)} advance (${fmt(split.advanceAmount)})`;
-    const rest = split.balanceAmount > 0 ? ` The remaining balance of ${fmt(split.balanceAmount)} is due on completion, before final delivery.` : '';
+    const due = split.balanceDueDate ? `on ${formatLongDate(split.balanceDueDate)}` : 'on completion, before final delivery';
+    const rest = split.balanceAmount > 0 ? ` The remaining balance of ${fmt(split.balanceAmount)} is due ${due}.` : '';
     return `${lead} is payable to commence work.${rest}`;
   }
   const when = dueDate ? `by ${formatLongDate(dueDate)}` : 'on receipt of this invoice';

@@ -7,7 +7,7 @@ import { fromMinor, toMinor } from '@webx/shared/money.js';
 import { toDateInput, todayISO } from '@webx/shared/fy.js';
 import { clientSchema, emptyClient } from '@/features/clients/ClientForm';
 
-export const emptyItem = () => ({ title: '', description: '', sac: '', qty: '1', rate: '' });
+export const emptyItem = () => ({ title: '', description: '', sac: '', qty: '1', rate: '', plan: '', planStart: '' });
 
 const num = (v) => Number(String(v ?? '').replace(/,/g, ''));
 const isPositive = (v) => String(v).trim() !== '' && Number.isFinite(num(v)) && num(v) > 0;
@@ -33,6 +33,8 @@ export const invoiceFormSchema = z
           sac: z.string().trim().max(12),
           qty: z.string().refine(isPositive, 'Qty > 0').refine((v) => Math.round(num(v) * 100) === num(v) * 100, 'Max 2 decimals'),
           rate: z.string().refine((v) => toMinor(v) !== null && toMinor(v) >= 0, 'Enter a rate'),
+          plan: z.string(), // '' = not a plan line; else monthly / quarterly / half_yearly / yearly
+          planStart: z.string(),
         }),
       )
       .min(1, 'Add at least one line item'),
@@ -43,6 +45,11 @@ export const invoiceFormSchema = z
     splitType: z.enum(['full', 'advance']),
     advanceBy: z.enum(['percent', 'amount']),
     advanceValue: z.string(),
+    balanceDueOn: z.enum(['completion', 'date']),
+    balanceDueDate: z.string(),
+    contractNo: z.string().trim().max(60),
+    contractStart: z.string(),
+    contractEnd: z.string(),
     bankAccount: z.string(),
     note: z.string().max(2000),
     noteIsCustom: z.boolean(),
@@ -86,6 +93,9 @@ export const invoiceFormSchema = z
       if (v.advanceBy === 'percent' && !(num(v.advanceValue) > 0 && num(v.advanceValue) <= 100)) issue(['advanceValue'], '1–100%');
       if (v.advanceBy === 'amount' && !(toMinor(v.advanceValue) > 0)) issue(['advanceValue'], 'Enter the advance');
     }
+    if (v.splitType === 'advance' && v.balanceDueOn === 'date' && !v.balanceDueDate) issue(['balanceDueDate'], 'Pick the date');
+    if (v.contractStart && v.contractEnd && v.contractEnd < v.contractStart) issue(['contractEnd'], 'Ends before it starts');
+    v.items.forEach((it, i) => { if (it.plan && !it.planStart) issue(['items', i, 'planStart'], 'Pick the start date'); });
     if (v.hoEnabled && v.hoStartsOn === 'date' && !v.hoStartDate) issue(['hoStartDate'], 'Pick the start date');
     if (v.paidOn) {
       if (!v.paidRows.length) issue(['paidRows'], 'Add the payment received');
@@ -122,6 +132,11 @@ export function defaultValues(settings, { clientId = '', bankId = '', docType = 
     splitType: 'advance',
     advanceBy: 'percent',
     advanceValue: String(settings?.invoiceDefaults?.advancePercent ?? 30),
+    balanceDueOn: 'completion',
+    balanceDueDate: '',
+    contractNo: '',
+    contractStart: '',
+    contractEnd: '',
     bankAccount: bankId,
     note: '',
     noteIsCustom: false,
@@ -163,7 +178,7 @@ export function fromInvoice(inv, settings) {
     dueDate: toDateInput(inv.dueDate),
     currency: inv.currency,
     exchangeRate: String(inv.exchangeRate ?? 1),
-    items: inv.items.map((i) => ({ title: i.title, description: i.description || '', sac: i.sac || '', qty: String(i.qty), rate: fromMinor(i.rate) })),
+    items: inv.items.map((i) => ({ title: i.title, description: i.description || '', sac: i.sac || '', qty: String(i.qty), rate: fromMinor(i.rate), plan: i.period?.plan || '', planStart: toDateInput(i.period?.start) })),
     discountType: inv.discount?.type || 'amount',
     discountValue: inv.discount?.value ? (inv.discount.type === 'percent' ? String(inv.discount.value) : fromMinor(inv.discount.value)) : '',
     gstEnabled: !!inv.gst?.enabled,
@@ -171,6 +186,11 @@ export function fromInvoice(inv, settings) {
     splitType: inv.split?.type || 'full',
     advanceBy: inv.split?.advanceBy || 'percent',
     advanceValue: inv.split?.type === 'advance' ? (inv.split.advanceBy === 'amount' ? fromMinor(inv.split.advanceValue) : String(inv.split.advanceValue)) : String(settings?.invoiceDefaults?.advancePercent ?? 30),
+    balanceDueOn: inv.split?.balanceDueDate ? 'date' : 'completion',
+    balanceDueDate: toDateInput(inv.split?.balanceDueDate),
+    contractNo: inv.contract?.number || '',
+    contractStart: toDateInput(inv.contract?.startDate),
+    contractEnd: toDateInput(inv.contract?.endDate),
     bankAccount: inv.bankAccount?._id || inv.bankAccount || '',
     note: inv.note || '',
     noteIsCustom: !!inv.noteIsCustom,
@@ -207,15 +227,21 @@ export function paidSummary(rows) {
 
 /** Form values → API inputs for computeInvoice and for saving. */
 function coreInputs(v) {
-  const items = (v.items || []).map((i) => ({ title: i.title, description: i.description, sac: i.sac, qty: num(i.qty) || 0, rate: toMinor(i.rate) ?? 0 }));
+  const items = (v.items || []).map((i) => ({
+    title: i.title, description: i.description, sac: i.sac, qty: num(i.qty) || 0, rate: toMinor(i.rate) ?? 0,
+    ...(i.plan && i.planStart ? { period: { plan: i.plan, start: i.planStart } } : {}),
+  }));
   const dv = v.discountValue?.trim() ? (v.discountType === 'percent' ? num(v.discountValue) : toMinor(v.discountValue) ?? 0) : 0;
   const advanceValue = v.splitType === 'advance' ? (v.advanceBy === 'percent' ? num(v.advanceValue) || 0 : toMinor(v.advanceValue) ?? 0) : 0;
   return {
     items,
     discount: { type: v.discountType, value: dv },
-    split: { type: v.splitType, advanceBy: v.advanceBy, advanceValue },
+    split: { type: v.splitType, advanceBy: v.advanceBy, advanceValue, balanceDueDate: v.splitType === 'advance' && v.balanceDueOn === 'date' ? v.balanceDueDate || null : null },
   };
 }
+
+/** Contract details as sent to the API and shown in the preview. */
+export const contractPayload = (v) => ({ number: v.contractNo || '', startDate: v.contractStart || null, endDate: v.contractEnd || null });
 
 /** Handover block as sent to the API (lists are filled from Settings on the server). */
 export const handoverPayload = (v) =>
@@ -238,6 +264,7 @@ export function toPayload(v, { status, lockedNumber, docType = 'invoice' } = {})
     gstEnabled: v.gstEnabled,
     gstRate: num(v.gstRate) || 0,
     split: core.split,
+    contract: contractPayload(v),
     bankAccount: v.bankAccount || null,
     note: v.note,
     noteIsCustom: v.noteIsCustom,
@@ -292,6 +319,7 @@ export function previewModel(v, { settings, client, bank, number, docType = 'inv
       terms: v.terms,
       docType,
       validUntil: v.validUntil,
+      contract: contractPayload(v),
       handover: {
         ...handoverPayload(v),
         includes: existing?.handover?.includes?.length ? existing.handover.includes : settings?.handoverDefaults?.includes,

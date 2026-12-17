@@ -6,6 +6,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Package, Pencil, Plus, Search } from 'lucide-react';
 import { formatMoney, fromMinor, toMinor } from '@webx/shared/money.js';
+import { PLANS, planPrice } from '@webx/shared/plans.js';
+import { cn } from '@/lib/cn';
 import { api, applyServerErrors, errorMessage } from '@/api/client';
 import { useServices } from '@/api/hooks';
 import { useDebounced } from '@/hooks/useDebounced';
@@ -20,21 +22,31 @@ const schema = z.object({
   sac: z.string().trim().max(12),
   category: z.string().trim().max(60),
   isActive: z.boolean(),
+  billing: z.enum(['one_time', 'plan']),
+  planRates: z.object(Object.fromEntries(PLANS.map((p) => [p.value, moneyString()]))),
 });
+
+const emptyPlanRates = () => Object.fromEntries(PLANS.map((p) => [p.value, '']));
 
 function ServiceForm({ service, onDone, onCancel }) {
   const { register, handleSubmit, formState, setError, watch, setValue } = useForm({
     resolver: zodResolver(schema),
     defaultValues: service
-      ? { name: service.name, description: service.description || '', rate: fromMinor(service.rate), unit: service.unit || '', sac: service.sac || '', category: service.category || '', isActive: service.isActive }
-      : { name: '', description: '', rate: '', unit: 'project', sac: '998314', category: '', isActive: true },
+      ? {
+          name: service.name, description: service.description || '', rate: fromMinor(service.rate), unit: service.unit || '', sac: service.sac || '', category: service.category || '', isActive: service.isActive,
+          billing: service.billing || 'one_time',
+          planRates: Object.fromEntries(PLANS.map((p) => [p.value, service.planRates?.[p.value] ? fromMinor(service.planRates[p.value]) : ''])),
+        }
+      : { name: '', description: '', rate: '', unit: 'project', sac: '998314', category: '', isActive: true, billing: 'one_time', planRates: emptyPlanRates() },
   });
   const e = formState.errors;
+  const billing = watch('billing');
   return (
     <form
       onSubmit={handleSubmit(async (v) => {
         try {
-          const body = { ...v, rate: toMinor(v.rate) };
+          const planRates = v.billing === 'plan' ? Object.fromEntries(PLANS.map((p) => [p.value, v.planRates[p.value]?.trim() ? toMinor(v.planRates[p.value]) : null])) : undefined;
+          const body = { ...v, rate: toMinor(v.rate), unit: v.billing === 'plan' ? 'month' : v.unit, planRates };
           const res = service ? await api.put(`/services/${service._id}`, body) : await api.post('/services', body);
           onDone(res.data.service);
         } catch (err) {
@@ -50,13 +62,39 @@ function ServiceForm({ service, onDone, onCancel }) {
       <Field label="Description" error={e.description?.message} hint="Printed under the title on invoices and quotes.">
         <Textarea rows={2} {...register('description')} />
       </Field>
+      <Field label="How is it billed?">
+        <div className="grid grid-cols-2 gap-2" role="radiogroup">
+          {[{ value: 'one_time', label: 'One-time', hint: 'A website, a logo, a landing page.' }, { value: 'plan', label: 'Plan (period)', hint: 'SEO, social media, maintenance: monthly, quarterly, half-yearly or yearly.' }].map((o) => (
+            <button key={o.value} type="button" role="radio" aria-checked={billing === o.value} onClick={() => setValue('billing', o.value)}
+              className={cn('rounded-xl border px-3 py-2.5 text-left', billing === o.value ? 'border-brand-500 bg-lavender ring-2 ring-brand-500/20' : 'border-line/80 hover:border-brand-300')}>
+              <span className={cn('block text-sm font-bold', billing === o.value ? 'text-brand-700' : 'text-ink')}>{o.label}</span>
+              <span className="mt-0.5 block text-[11px] text-muted">{o.hint}</span>
+            </button>
+          ))}
+        </div>
+      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Rate" required error={e.rate?.message}><MoneyInput {...register('rate')} /></Field>
-        <Field label="Per" error={e.unit?.message}>
-          <Select {...register('unit')}>
-            {['project', 'page', 'month', 'year', 'hour', 'item', ''].map((u) => <option key={u} value={u}>{u || '(none)'}</option>)}
-          </Select>
-        </Field>
+        <Field label={billing === 'plan' ? 'Monthly rate' : 'Rate'} required error={e.rate?.message}><MoneyInput {...register('rate')} /></Field>
+        {billing === 'plan' ? (
+          <p className="self-end pb-2 text-xs text-muted">Each plan is priced at the monthly rate × months, unless you set its own price below.</p>
+        ) : (
+          <Field label="Per" error={e.unit?.message}>
+            <Select {...register('unit')}>
+              {['project', 'page', 'month', 'year', 'hour', 'item', ''].map((u) => <option key={u} value={u}>{u || '(none)'}</option>)}
+            </Select>
+          </Field>
+        )}
+      </div>
+      {billing === 'plan' && (
+        <div className="grid gap-3 rounded-xl bg-panel/60 p-3 sm:grid-cols-4">
+          {PLANS.map((p) => (
+            <Field key={p.value} label={p.label} error={e.planRates?.[p.value]?.message} hint={p.period}>
+              <MoneyInput {...register(`planRates.${p.value}`)} placeholder={fromMinor((toMinor(watch('rate')) || 0) * p.months) || '0'} />
+            </Field>
+          ))}
+        </div>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Category" error={e.category?.message}><Input {...register('category')} placeholder="Web, Design, Hosting…" /></Field>
         <Field label="SAC/HSN" error={e.sac?.message} hint="998314 = IT design & development."><Input {...register('sac')} /></Field>
       </div>
@@ -99,7 +137,8 @@ export function ServicesPage() {
                     {d.items.map((x) => (
                       <tr key={x._id} className={x.isActive ? '' : 'opacity-60'}>
                         <Td>
-                          <p className="font-semibold text-ink">{x.name} {!x.isActive && <Badge tone="amber">Inactive</Badge>}</p>
+                          <p className="font-semibold text-ink">{x.name} {x.billing === 'plan' && <Badge tone="brand">Plan</Badge>} {!x.isActive && <Badge tone="amber">Inactive</Badge>}</p>
+                          {x.billing === 'plan' && <p className="text-xs text-muted">{PLANS.map((p) => `${p.label} ${formatMoney(planPrice(x, p.value))}`).join(' · ')}</p>}
                           {x.description && <p className="max-w-md truncate text-xs text-muted">{x.description}</p>}
                         </Td>
                         <Td className="text-muted">{x.category || '—'}</Td>

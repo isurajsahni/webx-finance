@@ -2,6 +2,7 @@
 // and the website handover terms.
 import mongoose from 'mongoose';
 import { CURRENCIES } from '@webx/shared/constants.js';
+import { PLAN_VALUES } from '@webx/shared/plans.js';
 import { Money } from './common.js';
 
 const { Schema } = mongoose;
@@ -14,6 +15,11 @@ export const itemSchema = new Schema(
     qty: { type: Number, required: true, min: 0 },
     rate: Money({ required: true }),
     amount: Money({ required: true }),
+    // A plan line (SEO for 6 months…): which plan and the period it covers.
+    period: {
+      type: new Schema({ plan: { type: String, enum: PLAN_VALUES }, months: Number, start: Date, end: Date }, { _id: false }),
+      default: undefined,
+    },
   },
   { _id: false },
 );
@@ -84,7 +90,11 @@ export function billingFields() {
       advancePercent: Number,
       advanceAmount: Money(),
       balanceAmount: Money(),
+      balanceDueDate: Date, // empty: the balance is due on completion
     },
+
+    // The client contract this bills against (e.g. a 6-month SEO agreement), printed on the PDF.
+    contract: { number: { type: String, trim: true, maxlength: 60 }, startDate: Date, endDate: Date },
 
     bankAccount: { type: Schema.Types.ObjectId, ref: 'BankAccount' },
     note: { type: String, trim: true, maxlength: 2000 },

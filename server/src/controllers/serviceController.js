@@ -8,6 +8,12 @@ export const serviceBody = z.object({
   name: z.string().trim().min(1, 'Name is required').max(200),
   description: optStr(1000),
   rate: minor.min(0, 'Rate cannot be negative'),
+  billing: z.enum(['one_time', 'plan']).default('one_time'),
+  planRates: z
+    .object({ monthly: minor.min(0).optional().nullable(), quarterly: minor.min(0).optional().nullable(), half_yearly: minor.min(0).optional().nullable(), yearly: minor.min(0).optional().nullable() })
+    // An empty plan price means "monthly rate × months": leave it out.
+    .transform((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v != null && v > 0)))
+    .optional(),
   unit: optStr(30),
   sac: optStr(12),
   category: optStr(60),

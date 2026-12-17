@@ -94,7 +94,7 @@ export async function buildInvoiceFields(body, { client, existing } = {}) {
     dueText: body.dueText || (dueDate ? '' : settings.invoiceDefaults.dueText),
     currency: body.currency,
     exchangeRate: body.currency === 'INR' ? 1 : body.exchangeRate,
-    items: computed.items.map(({ title, description, sac, qty, rate, amount }) => ({ title, description, sac, qty, rate, amount })),
+    items: computed.items.map(({ title, description, sac, qty, rate, amount, period }) => ({ title, description, sac, qty, rate, amount, ...(period && { period }) })),
     discount: body.discount,
     discountAmount: computed.discountAmount,
     subtotal: computed.subtotal,
@@ -103,6 +103,7 @@ export async function buildInvoiceFields(body, { client, existing } = {}) {
     total: computed.total,
     totalInr: Math.round(computed.total * (body.currency === 'INR' ? 1 : body.exchangeRate)),
     split: computed.split,
+    contract: body.contract ? { number: body.contract.number || '', startDate: body.contract.startDate || null, endDate: body.contract.endDate || null } : (existing?.contract ?? undefined),
     bankAccount: bank?._id,
     note,
     noteIsCustom: !!(body.noteIsCustom && body.note),
@@ -226,7 +227,8 @@ export async function duplicateInvoice(src) {
     dueDate: null,
     currency: src.currency,
     exchangeRate: src.exchangeRate,
-    items: src.items.map((i) => ({ title: i.title, description: i.description, sac: i.sac, qty: i.qty, rate: i.rate })),
+    // A plan line moves on to the next period, so duplicating a plan invoice renews it.
+    items: src.items.map((i) => ({ title: i.title, description: i.description, sac: i.sac, qty: i.qty, rate: i.rate, ...(i.period?.end && { period: { plan: i.period.plan, start: new Date(i.period.end.getTime() + 86400000) } }) })),
     discount: src.discount,
     gstEnabled: src.gst?.enabled,
     gstRate: src.gst?.rate,
@@ -235,6 +237,7 @@ export async function duplicateInvoice(src) {
     note: src.note,
     noteIsCustom: src.noteIsCustom,
     terms: src.terms,
+    contract: src.contract?.number || src.contract?.startDate ? { number: src.contract.number || '', startDate: src.contract.startDate || null, endDate: src.contract.endDate || null } : undefined,
     handover: src.handover?.enabled ? { ...(src.handover.toObject?.() ?? src.handover), handoverDate: null, startDate: null } : { enabled: false },
   };
   return createInvoice(body);

@@ -9,7 +9,8 @@ import { CURRENCIES, PAYMENT_MODES, PAYMENT_MODE_LABELS } from '@webx/shared/con
 import { isIndia, stateCodeFor } from '@webx/shared/india.js';
 import { formatMoney, currencySymbol, toMinor, fromMinor } from '@webx/shared/money.js';
 import { HOSTING_PERIODS, MAINTENANCE_PERIODS, handoverSummary } from '@webx/shared/handover.js';
-import { formatLongDate } from '@webx/shared/fy.js';
+import { formatLongDate, formatShortDate, toDateInput } from '@webx/shared/fy.js';
+import { PLANS, linePeriod, periodText, planDueDates, planFor, planPrice } from '@webx/shared/plans.js';
 import { lineAmount } from '@webx/shared/invoiceMath.js';
 import { renderInvoice } from '@webx/shared/templates/index.js';
 import { api, applyServerErrors, errorMessage } from '@/api/client';
@@ -21,7 +22,7 @@ import { cn } from '@/lib/cn';
 import { ClientFields, emptyClient } from '@/features/clients/ClientForm';
 import { defaultValues, emptyItem, emptyPaidRow, fromInvoice, invoiceFormSchema, paidPayments, paidSwitchValues, previewModel, toPayload } from './invoiceForm';
 
-const FIELD_LABELS = { client: 'Client', newClient: 'New client', number: 'Invoice number', issueDate: 'Invoice date', dueDate: 'Due date', exchangeRate: 'Exchange rate', items: 'Line items', discountValue: 'Discount', advanceValue: 'Advance', note: 'Note', hoStartDate: 'Free periods start', paidRows: 'Payment', paidTds: 'TDS', paid: 'Payments' };
+const FIELD_LABELS = { client: 'Client', newClient: 'New client', number: 'Invoice number', issueDate: 'Invoice date', dueDate: 'Due date', exchangeRate: 'Exchange rate', items: 'Line items', discountValue: 'Discount', advanceValue: 'Advance', note: 'Note', hoStartDate: 'Free periods start', paidRows: 'Payment', paidTds: 'TDS', paid: 'Payments', balanceDueDate: 'Balance due date', contractEnd: 'Contract end', contract: 'Contract' };
 
 /** First validation error as { label, message }, for a toast that says what to fix. */
 function firstError(errors, path = []) {
@@ -69,21 +70,28 @@ function ServicePicker({ onPick }) {
     <Select
       value=""
       onChange={(e) => {
-        const svc = list.find((x) => x._id === e.target.value);
-        if (svc) onPick(svc);
+        const [id, plan] = e.target.value.split(':');
+        const svc = list.find((x) => x._id === id);
+        if (svc) onPick(svc, plan || '');
       }}
       className="h-8 w-60 py-1 text-xs"
       aria-label="Add a saved service"
     >
       <option value="">+ Add a saved service…</option>
-      {list.map((x) => (
-        <option key={x._id} value={x._id}>{x.name} · {formatMoney(x.rate)}{x.unit ? ` / ${x.unit}` : ''}</option>
-      ))}
+      {list.map((x) =>
+        x.billing === 'plan' ? (
+          <optgroup key={x._id} label={x.name}>
+            {PLANS.map((p) => <option key={p.value} value={`${x._id}:${p.value}`}>{x.name} · {p.label} · {formatMoney(planPrice(x, p.value))}</option>)}
+          </optgroup>
+        ) : (
+          <option key={x._id} value={x._id}>{x.name} · {formatMoney(x.rate)}{x.unit ? ` / ${x.unit}` : ''}</option>
+        ),
+      )}
     </Select>
   );
 }
 
-function ItemsEditor({ control, register, errors, currency, gst }) {
+function ItemsEditor({ control, register, errors, currency, gst, issueDate }) {
   const { fields, append, remove, move, update } = useFieldArray({ control, name: 'items' });
   const items = useWatch({ control, name: 'items' });
   const sym = currencySymbol(currency).trim();
@@ -105,6 +113,23 @@ function ItemsEditor({ control, register, errors, currency, gst }) {
                     <Input {...register(`items.${i}.title`)} placeholder="Website Design & Development" aria-label={`Item ${i + 1} title`} className="font-semibold" />
                   </Field>
                   <Textarea rows={2} {...register(`items.${i}.description`)} placeholder="Description (optional)" aria-label={`Item ${i + 1} description`} />
+                  {/* Billing period: one-time, or a plan (SEO for 6 months…) with its start date. */}
+                  <div className="grid gap-3 rounded-lg bg-panel/60 p-3 sm:grid-cols-[1fr_1fr]">
+                    <Field label="Billing">
+                      <Select {...register(`items.${i}.plan`)}>
+                        <option value="">One-time</option>
+                        {PLANS.map((p) => <option key={p.value} value={p.value}>{p.label} plan ({p.period})</option>)}
+                      </Select>
+                    </Field>
+                    {it.plan && (
+                      <Field label="Plan starts" error={e.planStart?.message}>
+                        <Input type="date" {...register(`items.${i}.planStart`)} />
+                      </Field>
+                    )}
+                    {it.plan && it.planStart && (
+                      <p className="text-xs font-semibold text-brand-700 sm:col-span-2">{periodText({ plan: it.plan, start: it.planStart })}</p>
+                    )}
+                  </div>
                   <div className={cn('grid gap-3', gst ? 'grid-cols-2 sm:grid-cols-[1fr_80px_1.3fr_1.2fr]' : 'grid-cols-[80px_1fr] sm:grid-cols-[80px_1.3fr_1.2fr]')}>
                     {gst && (
                       <Field label="SAC/HSN" error={e.sac?.message}>
@@ -140,8 +165,8 @@ function ItemsEditor({ control, register, errors, currency, gst }) {
             <Plus className="size-4" /> Add line item
           </Button>
           <ServicePicker
-            onPick={(svc) => {
-              const line = { title: svc.name, description: svc.description || '', sac: svc.sac || '', qty: '1', rate: fromMinor(svc.rate) };
+            onPick={(svc, plan) => {
+              const line = { title: svc.name, description: svc.description || '', sac: svc.sac || '', qty: '1', rate: fromMinor(plan ? planPrice(svc, plan) : svc.rate), plan, planStart: plan ? issueDate || '' : '' };
               // Fill the first line if it is still empty, otherwise add a new one.
               const firstEmpty = fields.length === 1 && !items?.[0]?.title && !items?.[0]?.rate;
               if (firstEmpty) update(0, line);
@@ -220,6 +245,37 @@ function HandoverCard({ register, v, setValue, errors }) {
 }
 
 /** Bill for money already received: each payment with its amount and date. Saving issues a receipt for each. */
+/** The client contract this invoice bills against: number and period, printed on the PDF. */
+function ContractCard({ register, v, setValue, errors }) {
+  // The longest plan line gives a ready-made contract period.
+  const plans = (v.items || []).map((i) => linePeriod(i.plan && i.planStart ? { plan: i.plan, start: i.planStart } : null)).filter(Boolean);
+  const longest = plans.reduce((a, b) => (!a || b.months > a.months ? b : a), null);
+  return (
+    <Card>
+      <CardHeader
+        title="Contract details"
+        description="Optional. The agreement this invoice bills against, e.g. a 6-month SEO contract. Printed on the invoice."
+        actions={longest && (
+          <Button size="sm" variant="secondary" onClick={() => { setValue('contractStart', toDateInput(longest.start)); setValue('contractEnd', toDateInput(longest.end)); }}>
+            Use {planFor(longest.plan).label.toLowerCase()} plan dates
+          </Button>
+        )}
+      />
+      <div className="grid gap-4 px-5 py-5 sm:grid-cols-3">
+        <Field label="Contract no." error={errors.contractNo?.message}>
+          <Input {...register('contractNo')} placeholder="e.g. WXS/SEO/2027-01" />
+        </Field>
+        <Field label="Starts" error={errors.contractStart?.message}>
+          <Input type="date" {...register('contractStart')} />
+        </Field>
+        <Field label="Ends" error={errors.contractEnd?.message}>
+          <Input type="date" {...register('contractEnd')} />
+        </Field>
+      </div>
+    </Card>
+  );
+}
+
 function AlreadyPaidCard({ control, register, v, setValue, errors, banks, total }) {
   const { fields, append, remove } = useFieldArray({ control, name: 'paidRows' });
   const sym = currencySymbol(v.currency).trim();
@@ -564,7 +620,9 @@ function Editor({ settings, invoice, banks, docType = 'invoice' }) {
             </div>
           </Card>
 
-          <ItemsEditor control={control} register={register} errors={e} currency={v.currency} gst={gstAvailable && v.gstEnabled} />
+          <ItemsEditor control={control} register={register} errors={e} currency={v.currency} gst={gstAvailable && v.gstEnabled} issueDate={v.issueDate} />
+
+          <ContractCard register={register} v={v} setValue={setValue} errors={e} />
 
           <HandoverCard register={register} v={v} setValue={setValue} errors={e} />
 
@@ -615,6 +673,27 @@ function Editor({ settings, invoice, banks, docType = 'invoice' }) {
                     <Field label={v.advanceBy === 'percent' ? 'Advance (%)' : `Advance (${sym})`} error={e.advanceValue?.message}>
                       {v.advanceBy === 'percent' ? <Input inputMode="decimal" {...register('advanceValue')} className="w-28" /> : <MoneyInput symbol={sym} {...register('advanceValue')} />}
                     </Field>
+                    <Field label="Balance due" className="sm:col-span-2" error={e.balanceDueDate?.message}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Segmented value={v.balanceDueOn} onChange={(t) => setValue('balanceDueOn', t)} options={[{ value: 'completion', label: 'On completion' }, { value: 'date', label: 'On a date' }]} />
+                        {v.balanceDueOn === 'date' && <Input type="date" {...register('balanceDueDate')} className="w-44" />}
+                      </div>
+                      {/* For plan lines: one click to "start of quarter 2" and so on. */}
+                      {planDueDates(model.items).length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {planDueDates(model.items).map((d) => (
+                            <button
+                              key={d.label}
+                              type="button"
+                              onClick={() => { setValue('balanceDueOn', 'date'); setValue('balanceDueDate', toDateInput(d.date)); }}
+                              className={cn('rounded-full border px-2.5 py-1 text-xs font-semibold', v.balanceDueOn === 'date' && v.balanceDueDate === toDateInput(d.date) ? 'border-brand-500 bg-lavender text-brand-700' : 'border-line text-body hover:border-brand-300')}
+                            >
+                              {d.label} · {formatShortDate(d.date)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </Field>
                   </div>
                 )}
                 <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
@@ -628,7 +707,7 @@ function Editor({ settings, invoice, banks, docType = 'invoice' }) {
                   {v.splitType === 'advance' && !received && (
                     <>
                       <div><dt className="text-xs text-muted">Due now</dt><dd className="font-bold text-brand-600 tabular-nums">{formatMoney(model.split.advanceAmount, v.currency)}</dd></div>
-                      <div><dt className="text-xs text-muted">On completion</dt><dd className="font-bold tabular-nums">{formatMoney(model.split.balanceAmount, v.currency)}</dd></div>
+                      <div><dt className="text-xs text-muted">{model.split.balanceDueDate ? `Due ${formatShortDate(model.split.balanceDueDate)}` : 'On completion'}</dt><dd className="font-bold tabular-nums">{formatMoney(model.split.balanceAmount, v.currency)}</dd></div>
                     </>
                   )}
                 </dl>
