@@ -144,6 +144,7 @@ export function renderInvoice(inv, { settings, assets } = {}) {
 
   return renderDocument(
     {
+      letterhead: !isQuote,
       title: isQuote ? 'Quotation' : 'Invoice',
       company,
       meta: [

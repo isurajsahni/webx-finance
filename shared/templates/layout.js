@@ -1,6 +1,7 @@
 // Generic branded document. Invoice, receipt, payslip and voucher all render
 // through renderDocument() so they share one design.
 import { esc, escLines } from './escape.js';
+import { header, footer } from './assets/letterhead.js';
 import { documentCss } from './styles.js';
 
 /** "The Web{X} Studio · thewebxstudio.com · +91 …": first part bold, spaced dots. */
@@ -62,16 +63,32 @@ function kvHtml(title, rows, asideHtml = '') {
  * @param {object} assets                  { fontCss, logoSrc }
  */
 export function renderDocument(d, assets = {}) {
+  // Chrome repeats page margin boxes on every printed page.
+  const letterheadCss = d.letterhead ? `
+    @page {
+      margin: 30mm 0;
+      @top-center { content: ""; width: 100%; background: url("${header}") center top / 100% 21mm no-repeat; }
+      @bottom-center { content: ""; width: 100%; background: url("${footer}") center bottom / 100% 21mm no-repeat; }
+    }
+    .head { justify-content: flex-end; }
+    @media screen {
+      .sheet {
+        padding-block: 30mm;
+        background: url("${header}") center top / 100% 21mm no-repeat,
+                    url("${footer}") center bottom / 100% 21mm no-repeat white;
+      }
+    }
+    @media print { .sheet { padding-inline: 22mm; } }` : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(d.title)}</title>
-<style>${assets.fontCss || ''}${documentCss}</style></head>
-<body><div class="sheet">
+<style>${assets.fontCss || ''}${documentCss}${letterheadCss}</style></head>
+<body${d.letterhead ? ' data-letterhead' : ''}><div class="sheet">
   ${d.stamp ? `<div class="stamp ${esc(d.stamp)}">${esc(d.stamp)}</div>` : ''}
   <header class="head">
-    <div class="brand">
+    ${d.letterhead ? '' : `<div class="brand">
       ${assets.logoSrc ? `<img class="logo" src="${esc(assets.logoSrc)}" alt="">` : ''}
       <div><div class="brand-name">${esc(d.company?.name)}</div><div class="tagline">${esc(d.company?.tagline)}</div></div>
-    </div>
+    </div>`}
     <div class="doc-title${String(d.title).length > 10 ? ' long' : ''}">${esc(d.title)}</div>
   </header>
   <div class="rule"></div>
@@ -92,6 +109,6 @@ export function renderDocument(d, assets = {}) {
     </div>` : ''}
   </div>` : ''}
   ${d.thanks && !(d.terms || d.signature) ? `<p class="thanks">${esc(d.thanks)}</p>` : ''}
-  <footer class="doc-footer">${footerHtml(d.footerText)}</footer>
+  ${d.letterhead ? '' : `<footer class="doc-footer">${footerHtml(d.footerText)}</footer>`}
 </div></body></html>`;
 }

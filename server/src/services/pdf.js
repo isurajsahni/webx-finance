@@ -32,7 +32,7 @@ export async function renderPdf(html, { footerText = '', footerFontCss = '' } = 
     const pdf = await page.pdf({
       format: 'A4',
       printBackground: true,
-      displayHeaderFooter: true,
+      displayHeaderFooter: !html.includes('<body data-letterhead>'),
       headerTemplate: '<span></span>',
       footerTemplate: pdfFooterTemplate(footerText, footerFontCss),
       margin: PAGE_MARGIN,
