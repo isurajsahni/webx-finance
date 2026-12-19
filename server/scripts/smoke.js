@@ -740,6 +740,23 @@ try {
     assert.match(sent.data.quote.number, /^QT-2026-27\/\d{4}$/);
     quote = sent.data.quote;
   });
+  await step('quote: edit project, render safely and duplicate presentation settings', async () => {
+    const proposal = { project: 'Shop & store', sections: [{ heading: 'Scope', text: '<Design>' }, { heading: 'Timeline', text: '2 weeks' }], signature: false, letterhead: true, closing: 'Ready to start?' };
+    const body = { client: clientId, issueDate: '2026-10-20', items: [{ title: 'Store', qty: 1, rate: 10000 }], split: { type: 'full' }, proposal };
+    const created = await o2('POST', '/quotes', body);
+    assert.deepEqual(created.data.quote.proposal, proposal);
+    proposal.sections.reverse();
+    const edited = await o2('PUT', `/quotes/${created.data.quote._id}`, body);
+    assert.deepEqual(edited.data.quote.proposal, proposal);
+    const copy = await o2('POST', `/quotes/${created.data.quote._id}/duplicate`);
+    assert.deepEqual(copy.data.quote.proposal, proposal);
+    const { renderInvoice } = await import('@webx/shared/templates/index.js');
+    const html = renderInvoice({ ...copy.data.quote, docType: 'quote' });
+    assert.match(html, /data-letterhead.*Shop &amp; store.*Timeline.*Scope.*&lt;Design&gt;.*Ready to start/s);
+    assert.doesNotMatch(html, /Authorised Signatory/);
+    assert.doesNotMatch(renderInvoice(copy.data.quote), /Shop &amp; store/);
+    assert.equal((await o2('POST', '/quotes', { ...body, proposal: { project: 'X'.repeat(141) } })).status, 400);
+  });
   await step('quote: accept → convert to invoice (draft, linked, same items and handover)', async () => {
     assert.equal((await o2('POST', `/quotes/${quote._id}/accept`)).data.quote.status, 'accepted');
     assert.equal((await o2('PUT', `/quotes/${quote._id}`, { client: clientId, issueDate: '2026-10-20', items: [{ title: 'X', qty: 1, rate: 1 }], split: { type: 'full' } })).status, 409, 'accepted quotes are locked');

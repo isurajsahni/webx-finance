@@ -91,6 +91,37 @@ function ServicePicker({ onPick }) {
   );
 }
 
+function ProposalEditor({ control, register, v, setValue }) {
+  const { fields, append, move, remove } = useFieldArray({ control, name: 'proposal.sections' });
+  return (
+    <Card>
+      <CardHeader title="Project and presentation" />
+      <div className="space-y-4 px-5 py-5">
+        <Field label="Project name">
+          <Input {...register('proposal.project')} maxLength={140} placeholder="Website redesign" />
+        </Field>
+        {fields.map((field, i) => (
+          <div key={field.id} className="space-y-2 rounded-xl border border-line p-3">
+            <div className="flex items-center gap-1">
+              <Input {...register(`proposal.sections.${i}.heading`)} maxLength={100} aria-label={`Section ${i + 1} heading`} placeholder="Scope, timeline or deliverables" />
+              <Button size="sm" variant="ghost" disabled={!i} aria-label="Move section up" onClick={() => move(i, i - 1)}><ArrowUp className="size-4" /></Button>
+              <Button size="sm" variant="ghost" disabled={i === fields.length - 1} aria-label="Move section down" onClick={() => move(i, i + 1)}><ArrowDown className="size-4" /></Button>
+              <Button size="sm" variant="ghost" aria-label="Remove section" onClick={() => remove(i)}><Trash2 className="size-4" /></Button>
+            </div>
+            <Textarea rows={4} maxLength={3000} aria-label={`Section ${i + 1} details`} placeholder="Describe the work, milestones or exclusions…" {...register(`proposal.sections.${i}.text`)} />
+          </div>
+        ))}
+        <Button size="sm" variant="secondary" disabled={fields.length >= 12} onClick={() => append({ heading: '', text: '' })}><Plus className="size-4" /> Add custom section</Button>
+        <Field label="Closing message"><Input maxLength={300} {...register('proposal.closing')} /></Field>
+        <div className="flex flex-wrap gap-5">
+          <Switch label="Studio letterhead" checked={v.proposal.letterhead} onChange={on => setValue('proposal.letterhead', on)} />
+          <Switch label="Signature" checked={v.proposal.signature} onChange={on => setValue('proposal.signature', on)} />
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function ItemsEditor({ control, register, errors, currency, gst, issueDate }) {
   const { fields, append, remove, move, update } = useFieldArray({ control, name: 'items' });
   const items = useWatch({ control, name: 'items' });
@@ -376,7 +407,7 @@ function AlreadyPaidCard({ control, register, v, setValue, errors, banks, total 
 
 const DOCS = {
   invoice: { base: 'invoices', Title: 'Invoice', lower: 'invoice', locked: ['paid', 'cancelled'] },
-  quote: { base: 'quotes', Title: 'Quote', lower: 'quote', locked: ['accepted', 'declined', 'converted'] },
+  quote: { base: 'quotes', Title: 'Quotation', lower: 'quotation', locked: ['accepted', 'declined', 'converted'] },
 };
 
 function Editor({ settings, invoice, banks, docType = 'invoice' }) {
@@ -544,7 +575,7 @@ function Editor({ settings, invoice, banks, docType = 'invoice' }) {
                 </Field>
               ) : (
                 <div className="space-y-3">
-                  <p className="flex items-center gap-2 text-xs text-muted"><UserPlus className="size-3.5" /> Saved to your client list when the invoice is saved.</p>
+                  <p className="flex items-center gap-2 text-xs text-muted"><UserPlus className="size-3.5" /> Saved to your client list when the {D.lower} is saved.</p>
                   <ClientFields register={register} errors={e.newClient || {}} prefix="newClient." compact country={v.newClient?.country} state={v.newClient?.state} />
                 </div>
               )}
@@ -620,6 +651,7 @@ function Editor({ settings, invoice, banks, docType = 'invoice' }) {
             </div>
           </Card>
 
+          {isQuote && <ProposalEditor control={control} register={register} v={v} setValue={setValue} />}
           <ItemsEditor control={control} register={register} errors={e} currency={v.currency} gst={gstAvailable && v.gstEnabled} issueDate={v.issueDate} />
 
           <ContractCard register={register} v={v} setValue={setValue} errors={e} />

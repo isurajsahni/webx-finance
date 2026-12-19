@@ -99,6 +99,7 @@ function ClientBody({ client }) {
           <Button variant="secondary" onClick={() => setEditing(true)}>
             <Pencil className="size-4" /> Edit
           </Button>
+          <Button as={Link} variant="secondary" to={`/quotes/new?client=${client._id}`}><Plus className="size-4" /> New quotation</Button>
           <Button as={Link} to={`/invoices/new?client=${client._id}`}><Plus className="size-4" /> New invoice</Button>
         </div>
       </div>

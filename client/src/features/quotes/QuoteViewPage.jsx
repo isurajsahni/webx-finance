@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Check, Copy, Download, ExternalLink, FileText, Pencil, Send, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, ExternalLink, FileText, Pencil, Send, Share2, X } from 'lucide-react';
 import { formatMoney } from '@webx/shared/money.js';
 import { formatLongDate } from '@webx/shared/fy.js';
 import { renderInvoice } from '@webx/shared/templates/index.js';
@@ -10,10 +10,12 @@ import { DocumentPreview } from '@/components/DocumentPreview';
 import { previewAssets } from '@/lib/documentAssets';
 import { Button, Card, CardHeader, Field, Modal, ModalFooter, QueryState, Textarea } from '@/components/ui';
 import { DeleteRecord } from '@/components/DeleteRecord';
+import { ShareQuote } from './ShareQuote';
 import { QuoteStatusBadge } from './QuoteStatusBadge';
 
 function View({ quote, settings }) {
   const navigate = useNavigate();
+  const [sharing, setSharing] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
   const assets = useMemo(() => previewAssets(settings), [settings]);
@@ -44,7 +46,8 @@ function View({ quote, settings }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button as="a" href={`${pdfUrl}?download=1`}><Download className="size-4" /> Download PDF</Button>
+          <Button onClick={() => setSharing(true)}><Share2 className="size-4" /> Share quotation</Button>
+          <Button variant="secondary" as="a" href={`${pdfUrl}?download=1`}><Download className="size-4" /> Download PDF</Button>
           <Button as="a" href={pdfUrl} target="_blank" rel="noreferrer" variant="secondary"><ExternalLink className="size-4" /> Open PDF</Button>
           {editable && <Button as={Link} to={`/quotes/${quote._id}/edit`} variant="secondary"><Pencil className="size-4" /> Edit</Button>}
         </div>
@@ -85,6 +88,7 @@ function View({ quote, settings }) {
         </div>
       </div>
 
+      {sharing && <ShareQuote quote={quote} onClose={() => setSharing(false)} />}
       <Modal open={declining} onClose={() => setDeclining(false)} title="Mark quote as declined?" size="sm">
         {declining && (
           <div>

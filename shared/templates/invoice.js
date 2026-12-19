@@ -140,11 +140,13 @@ export function renderInvoice(inv, { settings, assets } = {}) {
   const toLines = clientLines(client, { withPlaceOfSupply: !!inv.gst?.enabled });
 
   const isQuote = inv.docType === 'quote';
+  const proposal = isQuote ? inv.proposal : undefined;
   const stamp = inv.status === 'cancelled' ? 'cancelled' : inv.status === 'paid' ? 'paid' : inv.status === 'draft' ? 'draft' : isQuote && ['accepted', 'declined'].includes(inv.status) ? inv.status : null;
 
   return renderDocument(
     {
-      letterhead: !isQuote,
+      letterhead: !isQuote || proposal?.letterhead,
+      proposal,
       title: isQuote ? 'Quotation' : 'Invoice',
       company,
       meta: [
@@ -170,8 +172,8 @@ export function renderInvoice(inv, { settings, assets } = {}) {
       sectionsHtml: handoverHtml(inv.handover),
       note: inv.note,
       terms: inv.terms ?? defaults.terms,
-      signature: defaults.showSignature === false ? null : { company: company.name, src: assets?.signatureSrc || '' },
-      thanks: isQuote ? 'We look forward to working with you!' : defaults.thankYouText ?? 'Thank you for your business!',
+      signature: (proposal?.signature ?? defaults.showSignature) === false ? null : { company: company.name, src: assets?.signatureSrc || '' },
+      thanks: isQuote ? proposal?.closing ?? 'We look forward to working with you!' : defaults.thankYouText ?? 'Thank you for your business!',
       footerText: defaults.footerText,
       stamp,
     },

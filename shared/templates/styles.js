@@ -52,6 +52,9 @@ body {
 .party-logo { display: block; max-height: 26pt; max-width: 110pt; object-fit: contain; margin: 1pt 0 4pt; }
 
 table { border-collapse: collapse; width: 100%; }
+.project-title { font-weight: 700; font-size: 15pt; margin-bottom: 8pt; break-after: avoid; overflow-wrap: anywhere; }
+.proposal-section { margin-bottom: 12pt; overflow-wrap: anywhere; orphans: 3; widows: 3; }
+.proposal-section .section-title { break-after: avoid; }
 .items { margin-top: 2pt; }
 .items thead { display: table-header-group; }
 .items th { background: ${COLORS.black}; color: #fff; font-weight: 700; font-size: 9.5pt; text-align: left; padding: 7pt 10pt; }

@@ -66,6 +66,13 @@ export const billingBody = z
     noteIsCustom: z.boolean().default(false),
     terms: optStr(2000).optional(),
     handover: handoverBody.optional(),
+    proposal: z.object({
+      project: optStr(140),
+      sections: z.array(z.object({ heading: optStr(100), text: optStr(3000) })).max(12).default([]),
+      closing: z.string().trim().max(300).optional(),
+      letterhead: z.boolean().optional(),
+      signature: z.boolean().optional(),
+    }).optional(),
     validUntil: businessDate.optional().nullable(), // quotes only
     paid: z.array(paidBody).min(1, 'Add the payment received').max(20).optional(), // invoices only
     status: z.enum(['draft', 'sent']).default('draft'),

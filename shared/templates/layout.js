@@ -94,6 +94,12 @@ export function renderDocument(d, assets = {}) {
   <div class="rule"></div>
   <dl class="meta">${(d.meta || []).filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
   <section class="parties">${(d.parties || []).map(partyHtml).join('')}</section>
+  ${d.proposal?.project ? `<div class="project-title">${esc(d.proposal.project)}</div>` : ''}
+  ${(d.proposal?.sections || []).filter(s => s.heading || s.text).map(s => `
+    <section class="proposal-section">
+      ${s.heading ? `<div class="section-title">${esc(s.heading)}</div>` : ''}
+      ${escLines(s.text)}
+    </section>`).join('')}
   ${d.tableHtml || ''}
   ${totalsHtml(d.totals, d.amountInWords)}
   ${d.amountInWords && !d.totals?.length ? `<div class="words"><b>Amount in words:</b> ${esc(d.amountInWords)}</div>` : ''}

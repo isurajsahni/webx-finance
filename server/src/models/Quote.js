@@ -13,6 +13,15 @@ const quoteSchema = new Schema(
     fy: String,
     ...billingFields(),
     validUntil: Date,
+    proposal: {
+      type: new Schema({
+        project: String,
+        sections: [{ _id: false, heading: String, text: String }],
+        closing: String,
+        letterhead: Boolean,
+        signature: Boolean,
+      }, { _id: false }),
+    },
     status: { type: String, enum: ['draft', 'sent', 'accepted', 'declined', 'converted'], default: 'draft', index: true },
     sentAt: Date,
     acceptedAt: Date,

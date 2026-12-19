@@ -54,6 +54,13 @@ export const invoiceFormSchema = z
     note: z.string().max(2000),
     noteIsCustom: z.boolean(),
     terms: z.string().max(2000),
+    proposal: z.object({
+      project: z.string().max(140),
+      sections: z.array(z.object({ heading: z.string().max(100), text: z.string().max(3000) })).max(12),
+      closing: z.string().max(300),
+      signature: z.boolean(),
+      letterhead: z.boolean(),
+    }).optional(),
     validUntil: z.string(),
     hoEnabled: z.boolean(),
     hostingMonths: z.string(),
@@ -109,6 +116,15 @@ export const invoiceFormSchema = z
 
 const addDaysISO = (iso, days) => toDateInput(new Date(new Date(`${iso}T00:00:00Z`).getTime() + days * 86400000));
 
+function proposalDefaults(settings, proposal, isNew = false) {
+  return {
+    project: '', sections: [], closing: 'We look forward to working with you!',
+    signature: settings?.invoiceDefaults?.showSignature !== false,
+    letterhead: isNew,
+    ...proposal,
+  };
+}
+
 export function defaultValues(settings, { clientId = '', bankId = '', docType = 'invoice', paid = false } = {}) {
   const ho = settings?.handoverDefaults || {};
   const today = todayISO();
@@ -141,6 +157,7 @@ export function defaultValues(settings, { clientId = '', bankId = '', docType = 
     note: '',
     noteIsCustom: false,
     terms: settings?.invoiceDefaults?.terms ?? '',
+    proposal: docType === 'quote' ? proposalDefaults(settings, null, true) : undefined,
     validUntil: docType === 'quote' ? addDaysISO(today, settings?.quoteDefaults?.validityDays ?? 15) : '',
     hoEnabled: !!ho.enabledByDefault,
     hostingMonths: String(ho.hostingMonths ?? 12),
@@ -195,6 +212,7 @@ export function fromInvoice(inv, settings) {
     note: inv.note || '',
     noteIsCustom: !!inv.noteIsCustom,
     terms: inv.terms ?? settings?.invoiceDefaults?.terms ?? '',
+    proposal: proposalDefaults(settings, inv.proposal),
     validUntil: toDateInput(inv.validUntil),
     hoEnabled: !!inv.handover?.enabled,
     hostingMonths: String(inv.handover?.enabled ? inv.handover.hostingMonths : settings?.handoverDefaults?.hostingMonths ?? 12),
@@ -270,7 +288,7 @@ export function toPayload(v, { status, lockedNumber, docType = 'invoice' } = {})
     noteIsCustom: v.noteIsCustom,
     terms: v.terms,
     handover: handoverPayload(v),
-    ...(docType === 'quote' ? { validUntil: v.validUntil || null } : {}),
+    ...(docType === 'quote' ? { proposal: v.proposal, validUntil: v.validUntil || null } : {}),
     ...(docType === 'invoice' && v.paidOn ? { paid: paidPayments(v) } : {}),
     ...(status ? { status } : {}),
   };
@@ -318,6 +336,7 @@ export function previewModel(v, { settings, client, bank, number, docType = 'inv
       note: v.noteIsCustom ? v.note : autoNote,
       terms: v.terms,
       docType,
+      proposal: v.proposal,
       validUntil: v.validUntil,
       contract: contractPayload(v),
       handover: {

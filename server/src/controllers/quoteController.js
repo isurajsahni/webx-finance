@@ -31,7 +31,7 @@ export async function list(req, res) {
   if (client) filter.client = client;
   const page = await paginate(Quote, req, {
     filter,
-    searchFields: ['number', 'snapshot.client.name', 'snapshot.client.secondaryName', 'items.title'],
+    searchFields: ['number', 'snapshot.client.name', 'snapshot.client.secondaryName', 'items.title', 'proposal.project'],
     sortable: ['issueDate', 'total', 'createdAt'],
     defaultSort: '-issueDate -createdAt',
     select: '-snapshot.company -snapshot.bank -items.description',

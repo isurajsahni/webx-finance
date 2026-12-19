@@ -21,7 +21,7 @@ export function QuotesPage() {
 
   return (
     <>
-      <PageHeader title="Quotes" description="Send a quotation; when the client accepts, turn it into an invoice in one click." actions={<Button as={Link} to="/quotes/new"><Plus className="size-4" /> New quote</Button>} />
+      <PageHeader title="Quotations" description="Prepare a proposal, share the PDF and convert an accepted quotation into an invoice." actions={<Button as={Link} to="/quotes/new"><Plus className="size-4" /> New quotation</Button>} />
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/60 px-5 py-3">
           <div className="-mx-1 flex gap-1 overflow-x-auto px-1" role="tablist">
@@ -31,7 +31,7 @@ export function QuotesPage() {
           </div>
           <div className="relative w-full max-w-xs">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-            <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Number, client or item" className="pl-9" aria-label="Search quotes" />
+            <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Number, project, client or item" className="pl-9" aria-label="Search quotes" />
           </div>
         </div>
         <QueryState query={quotes}>
@@ -44,7 +44,7 @@ export function QuotesPage() {
                     {d.items.map((x) => (
                       <tr key={x._id} className="cursor-pointer hover:bg-panel/50" onClick={() => navigate(`/quotes/${x._id}`)}>
                         <Td className="font-mono text-[13px] font-semibold whitespace-nowrap text-ink">{x.number || <span className="font-sans font-normal text-muted italic">Draft</span>}</Td>
-                        <Td><p className="font-semibold">{x.snapshot?.client?.name}</p><p className="max-w-56 truncate text-xs text-muted">{x.items?.[0]?.title}</p></Td>
+                        <Td><p className="font-semibold">{x.snapshot?.client?.name}</p><p className="max-w-56 truncate text-xs text-muted">{x.proposal?.project || x.items?.[0]?.title}</p></Td>
                         <Td className="whitespace-nowrap text-muted">{formatShortDate(x.issueDate)}</Td>
                         <Td className="whitespace-nowrap text-muted">{formatShortDate(x.validUntil)}</Td>
                         <Td align="right" className="font-semibold whitespace-nowrap">{formatMoney(x.total, x.currency)}</Td>
@@ -56,7 +56,7 @@ export function QuotesPage() {
                 <Pagination page={d.page} pages={d.pages} total={d.total} onPage={setPage} />
               </>
             ) : (
-              <EmptyState icon={FileSignature} title={q || status ? 'No matching quotes' : 'No quotes yet'} description="Quote a project before starting. Accepted quotes convert into invoices." action={!q && !status && <Button as={Link} to="/quotes/new"><Plus className="size-4" /> New quote</Button>} />
+              <EmptyState icon={FileSignature} title={q || status ? 'No matching quotes' : 'No quotes yet'} description="Quote a project before starting. Accepted quotes convert into invoices." action={!q && !status && <Button as={Link} to="/quotes/new"><Plus className="size-4" /> New quotation</Button>} />
             )
           }
         </QueryState>

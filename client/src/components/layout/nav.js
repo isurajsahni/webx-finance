@@ -5,7 +5,7 @@ import {
 export const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/clients', label: 'Clients', icon: Users },
-  { to: '/quotes', label: 'Quotes', icon: FileSignature },
+  { to: '/quotes', label: 'Quotations', icon: FileSignature },
   { to: '/invoices', label: 'Invoices', icon: FileText },
   { to: '/services', label: 'Saved services', icon: Package },
   { to: '/payments', label: 'Payments', icon: Wallet },

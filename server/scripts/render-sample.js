@@ -31,6 +31,26 @@ function build(input, extra) {
 }
 
 const samples = {
+  'sample-quotation': build(
+    {
+      currency: 'INR',
+      items: [{ title: 'Design and development', qty: 1, rate: 4500000 }, { title: 'Content migration', qty: 1, rate: 500000 }],
+      split: { type: 'advance', advanceBy: 'percent', advanceValue: 30 },
+    },
+    {
+      docType: 'quote', number: 'QT-2026-27/0001', issueDate: '2026-12-19', validUntil: '2027-01-03',
+      snapshot: { company: settings.company, client: { name: 'Acme Design' } },
+      proposal: {
+        project: 'Portfolio website redesign', letterhead: true, signature: false,
+        sections: [
+          { heading: 'Scope of work', text: 'Design and build five responsive pages and migrate up to 20 portfolio projects. Includes two rounds of revisions.' },
+          { heading: 'Timeline', text: 'Three weeks from receipt of the advance and final content.' },
+        ],
+        closing: 'Reply with your approval to schedule the kickoff.',
+      },
+      terms: 'Hosting and domain registration are billed separately.',
+    },
+  ),
   'sample-advance': build(
     {
       currency: 'INR',

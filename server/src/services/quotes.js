@@ -11,7 +11,7 @@ async function quoteFields(body, existing) {
   const extra = settings.quoteDefaults?.note;
   // Automatic note on quotes = payment split + the quote's standard line from Settings.
   const note = fields.noteIsCustom || !extra ? fields.note : `${fields.note} ${extra}`;
-  return { ...fields, note, validUntil: body.validUntil || addDays(body.issueDate, settings.quoteDefaults?.validityDays ?? 15) };
+  return { ...fields, proposal: body.proposal ?? existing?.proposal, note, validUntil: body.validUntil || addDays(body.issueDate, settings.quoteDefaults?.validityDays ?? 15) };
 }
 
 const numbering = { type: 'quote', Model: Quote };
@@ -108,6 +108,7 @@ export async function duplicateQuote(src) {
     note: src.note,
     noteIsCustom: src.noteIsCustom,
     terms: src.terms,
+    proposal: src.proposal?.toObject(),
     handover: src.handover?.enabled ? src.handover.toObject() : { enabled: false },
   });
 }
